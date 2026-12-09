@@ -64,6 +64,9 @@
     
     #include <boost/asio.hpp>
     #include <boost/system/error_code.hpp>
+    #if BOOST_VERSION >= 108700
+        #define WEBSOCKETPP_ASIO_MODERN
+    #endif
 #endif
 
 namespace websocketpp {
@@ -93,6 +96,10 @@ namespace lib {
 #else
     namespace asio {
         using namespace boost::asio;
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+            // Preserve WebSocket++'s public io_service naming with modern Asio.
+            typedef boost::asio::io_context io_service;
+        #endif
         
         // See note above about boost <1.49 compatibility
         #if (BOOST_VERSION/100000) == 1 && ((BOOST_VERSION/100)%1000) > 48
@@ -134,6 +141,30 @@ namespace lib {
     } // namespace asio
 #endif
 
+namespace asio {
+    #ifdef WEBSOCKETPP_ASIO_MODERN
+        static const int default_listen_backlog = socket_base::max_listen_connections;
+    #else
+        static const int default_listen_backlog = socket_base::max_connections;
+    #endif
+
+    inline bool timer_expired(steady_timer const & timer) {
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+            return timer.expiry() < steady_timer::clock_type::now();
+        #else
+            return is_neg(timer.expires_from_now());
+        #endif
+    }
+
+    template <typename Handler>
+    void post(io_service & service, Handler handler) {
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+            boost::asio::post(service, handler);
+        #else
+            service.post(handler);
+        #endif
+    }
+}
 
 } // namespace lib
 } // namespace websocketpp

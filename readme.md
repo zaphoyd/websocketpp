@@ -19,6 +19,25 @@ Major Features
 * Portable/cross platform (Posix/Windows, 32/64bit, Intel/ARM/PPC)
 * Thread-safe
 
+Building with Boost 1.88.0
+=========================
+
+The CMake examples and tests require Boost 1.88.0 or newer, with the `thread`,
+`random` (examples), and `unit_test_framework` (tests) components built. Boost.Asio
+requires C++11 or newer. Boost.System is header-only and does not need linking.
+
+```sh
+cmake -S . -B build -DBOOST_ROOT=/path/to/boost_1_88_0 \
+    -DBUILD_EXAMPLES=ON -DBUILD_TESTS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+For a staged Boost source build, set `Boost_DIR` to
+`/path/to/boost_1_88_0/stage/lib/cmake/Boost-1.88.0` if CMake cannot find it.
+WebSocket++'s `get_io_service()` and `init_asio()` APIs remain available; with
+modern Boost they use `boost::asio::io_context`.
+
 Get Involved
 ============
 
