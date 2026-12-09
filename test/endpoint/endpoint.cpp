@@ -53,7 +53,7 @@ BOOST_AUTO_TEST_CASE( initialize_server_asio ) {
 
 BOOST_AUTO_TEST_CASE( initialize_server_asio_external ) {
     websocketpp::server<websocketpp::config::asio> s;
-    boost::asio::io_service ios;
+    websocketpp::lib::asio::io_service ios;
     s.init_asio(&ios);
 }
 
@@ -141,8 +141,8 @@ BOOST_AUTO_TEST_CASE( listen_after_listen_failure ) {
     server1.init_asio();
     server2.init_asio();
 
-    boost::asio::ip::tcp::endpoint ep1(boost::asio::ip::address::from_string("127.0.0.1"), 12345);
-    boost::asio::ip::tcp::endpoint ep2(boost::asio::ip::address::from_string("127.0.0.1"), 23456);
+    boost::asio::ip::tcp::endpoint ep1(boost::asio::ip::address_v4::loopback(), 12345);
+    boost::asio::ip::tcp::endpoint ep2(boost::asio::ip::address_v4::loopback(), 23456);
 
     server1.listen(ep1, ec);
     BOOST_CHECK(!ec);
@@ -155,4 +155,30 @@ BOOST_AUTO_TEST_CASE( listen_after_listen_failure ) {
 
     server2.listen(ep2, ec);
     BOOST_CHECK(!ec);
+}
+
+BOOST_AUTO_TEST_CASE( asio_work_and_restart ) {
+    websocketpp::server<websocketpp::config::asio> s;
+    s.init_asio();
+    s.start_perpetual();
+    s.poll();
+    BOOST_CHECK( !s.stopped() );
+    s.stop_perpetual();
+    s.run();
+    BOOST_CHECK( s.stopped() );
+    s.reset();
+    BOOST_CHECK( !s.stopped() );
+    s.run();
+    BOOST_CHECK( s.stopped() );
+}
+
+BOOST_AUTO_TEST_CASE( listen_host_service ) {
+    websocketpp::server<websocketpp::config::asio> s;
+    s.init_asio();
+    websocketpp::lib::error_code ec;
+    s.listen("127.0.0.1", "0", ec);
+    BOOST_REQUIRE( !ec );
+    BOOST_CHECK( s.is_listening() );
+    s.stop_listening(ec);
+    BOOST_CHECK( !ec );
 }

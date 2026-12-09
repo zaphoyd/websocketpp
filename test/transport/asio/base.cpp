@@ -31,6 +31,8 @@
 #include <iostream>
 
 #include <websocketpp/transport/asio/base.hpp>
+#include <websocketpp/common/asio.hpp>
+#include <websocketpp/common/functional.hpp>
 
 BOOST_AUTO_TEST_CASE( blank_error ) {
     websocketpp::lib::error_code ec;
@@ -46,4 +48,27 @@ BOOST_AUTO_TEST_CASE( asio_error ) {
 
     BOOST_CHECK( ec == general );
     BOOST_CHECK( ec.value() == 1 );
+}
+
+void mark_called(bool * called) {
+    *called = true;
+}
+
+BOOST_AUTO_TEST_CASE( asio_post ) {
+    websocketpp::lib::asio::io_service service;
+    bool called = false;
+    websocketpp::lib::asio::post(service,
+        websocketpp::lib::bind(&mark_called, &called));
+    BOOST_CHECK( !called );
+    service.run();
+    BOOST_CHECK( called );
+}
+
+BOOST_AUTO_TEST_CASE( steady_timer_expiry ) {
+    namespace asio = websocketpp::lib::asio;
+    asio::io_service service;
+    asio::steady_timer future(service, asio::milliseconds(60000));
+    asio::steady_timer past(service, asio::milliseconds(-1));
+    BOOST_CHECK( !asio::timer_expired(future) );
+    BOOST_CHECK( asio::timer_expired(past) );
 }

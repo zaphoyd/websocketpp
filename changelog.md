@@ -1,4 +1,8 @@
 HEAD
+- Compatibility: Support Boost 1.88.0's Asio APIs while retaining the public
+  WebSocket++ io_service interface.
+- CMake: Require Boost 1.88.0 or newer for examples and tests, use Boost's CMake
+  package configuration, and stop linking the header-only Boost.System library.
 
 0.8.2 - 2020-04-19
 - Examples: Update print_client_tls example to remove use of deprecated

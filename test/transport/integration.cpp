@@ -221,7 +221,7 @@ void run_dummy_server(int port) {
     using boost::asio::ip::tcp;
 
     try {
-        boost::asio::io_service io_service;
+        websocketpp::lib::asio::io_service io_service;
         tcp::acceptor acceptor(io_service, tcp::endpoint(tcp::v6(), port));
         tcp::socket socket(io_service);
 
@@ -248,10 +248,14 @@ void run_dummy_client(std::string port) {
     using boost::asio::ip::tcp;
 
     try {
-        boost::asio::io_service io_service;
+        websocketpp::lib::asio::io_service io_service;
         tcp::resolver resolver(io_service);
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+        tcp::resolver::results_type iterator = resolver.resolve("localhost", port);
+        #else
         tcp::resolver::query query("localhost", port);
         tcp::resolver::iterator iterator = resolver.resolve(query);
+        #endif
         tcp::socket socket(io_service);
 
         boost::asio::connect(socket, iterator);
@@ -361,7 +365,7 @@ public:
     : m_timer(m_io_service, boost::posix_time::seconds(seconds))
     {
         m_timer.async_wait(bind(&test_deadline_timer::expired, this, ::_1));
-        std::size_t (boost::asio::io_service::*run)() = &boost::asio::io_service::run;
+        std::size_t (websocketpp::lib::asio::io_service::*run)() = &websocketpp::lib::asio::io_service::run;
         m_timer_thread = websocketpp::lib::thread(websocketpp::lib::bind(run, &m_io_service));
     }
     ~test_deadline_timer()
@@ -379,7 +383,7 @@ public:
         BOOST_FAIL("Test timed out");
     }
 
-    boost::asio::io_service m_io_service;
+    websocketpp::lib::asio::io_service m_io_service;
     boost::asio::deadline_timer m_timer;
     websocketpp::lib::thread m_timer_thread;
 };

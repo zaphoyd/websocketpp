@@ -86,7 +86,12 @@ public:
     /// Type of timer handle
     typedef lib::shared_ptr<lib::asio::steady_timer> timer_ptr;
     /// Type of a shared pointer to an io_service work object
-    typedef lib::shared_ptr<lib::asio::io_service::work> work_ptr;
+    #ifdef WEBSOCKETPP_ASIO_MODERN
+    typedef lib::asio::executor_work_guard<lib::asio::io_service::executor_type> work_type;
+    #else
+    typedef lib::asio::io_service::work work_type;
+    #endif
+    typedef lib::shared_ptr<work_type> work_ptr;
 
     /// Type of socket pre-bind handler
     typedef lib::function<lib::error_code(acceptor_ptr)> tcp_pre_bind_handler;
@@ -95,7 +100,7 @@ public:
     explicit endpoint()
       : m_io_service(NULL)
       , m_external_io_service(false)
-      , m_listen_backlog(lib::asio::socket_base::max_connections)
+      , m_listen_backlog(lib::asio::default_listen_backlog)
       , m_reuse_addr(false)
       , m_state(UNINITIALIZED)
     {
@@ -135,7 +140,7 @@ public:
       , m_io_service(src.m_io_service)
       , m_external_io_service(src.m_external_io_service)
       , m_acceptor(src.m_acceptor)
-      , m_listen_backlog(lib::asio::socket_base::max_connections)
+      , m_listen_backlog(lib::asio::default_listen_backlog)
       , m_reuse_addr(src.m_reuse_addr)
       , m_elog(src.m_elog)
       , m_alog(src.m_alog)
@@ -558,16 +563,25 @@ public:
     {
         using lib::asio::ip::tcp;
         tcp::resolver r(*m_io_service);
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+        tcp::resolver::results_type endpoints = r.resolve(host, service);
+        if (endpoints.empty()) {
+        #else
         tcp::resolver::query query(host, service);
         tcp::resolver::iterator endpoint_iterator = r.resolve(query);
         tcp::resolver::iterator end;
         if (endpoint_iterator == end) {
+        #endif
             m_elog->write(log::elevel::library,
                 "asio::listen could not resolve the supplied host or service");
             ec = make_error_code(error::invalid_host_service);
             return;
         }
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+        listen(endpoints.begin()->endpoint(),ec);
+        #else
         listen(*endpoint_iterator,ec);
+        #endif
     }
 
     /// Set up endpoint for listening on a host and service
@@ -666,7 +680,11 @@ public:
 
     /// wraps the reset method of the internal io_service object
     void reset() {
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+        m_io_service->restart();
+        #else
         m_io_service->reset();
+        #endif
     }
 
     /// wraps the stopped method of the internal io_service object
@@ -687,7 +705,11 @@ public:
      * @since 0.3.0
      */
     void start_perpetual() {
-        m_work.reset(new lib::asio::io_service::work(*m_io_service));
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+        m_work.reset(new work_type(m_io_service->get_executor()));
+        #else
+        m_work.reset(new work_type(*m_io_service));
+        #endif
     }
 
     /// Clears the endpoint's perpetual flag, allowing it to exit when empty
@@ -883,7 +905,9 @@ protected:
             port = pu->get_port_str();
         }
 
+        #ifndef WEBSOCKETPP_ASIO_MODERN
         tcp::resolver::query query(host,port);
+        #endif
 
         if (m_alog->static_test(log::alevel::devel)) {
             m_alog->write(log::alevel::devel,
@@ -905,7 +929,11 @@ protected:
 
         if (config::enable_multithreading) {
             m_resolver->async_resolve(
+                #ifdef WEBSOCKETPP_ASIO_MODERN
+                host, port,
+                #else
                 query,
+                #endif
                 tcon->get_strand()->wrap(lib::bind(
                     &type::handle_resolve,
                     this,
@@ -918,7 +946,11 @@ protected:
             );
         } else {
             m_resolver->async_resolve(
+                #ifdef WEBSOCKETPP_ASIO_MODERN
+                host, port,
+                #else
                 query,
+                #endif
                 lib::bind(
                     &type::handle_resolve,
                     this,
@@ -966,10 +998,14 @@ protected:
 
     void handle_resolve(transport_con_ptr tcon, timer_ptr dns_timer,
         connect_handler callback, lib::asio::error_code const & ec,
+        #ifdef WEBSOCKETPP_ASIO_MODERN
+        lib::asio::ip::tcp::resolver::results_type iterator)
+        #else
         lib::asio::ip::tcp::resolver::iterator iterator)
+        #endif
     {
         if (ec == lib::asio::error::operation_aborted ||
-            lib::asio::is_neg(dns_timer->expires_from_now()))
+            lib::asio::timer_expired(*dns_timer))
         {
             m_alog->write(log::alevel::devel,"async_resolve cancelled");
             return;
@@ -987,8 +1023,13 @@ protected:
             std::stringstream s;
             s << "Async DNS resolve successful. Results: ";
 
+            #ifdef WEBSOCKETPP_ASIO_MODERN
+            lib::asio::ip::tcp::resolver::results_type::const_iterator it;
+            for (it = iterator.begin(); it != iterator.end(); ++it) {
+            #else
             lib::asio::ip::tcp::resolver::iterator it, end;
             for (it = iterator; it != end; ++it) {
+            #endif
                 s << (*it).endpoint() << " ";
             }
 
@@ -1077,7 +1118,7 @@ protected:
         connect_handler callback, lib::asio::error_code const & ec)
     {
         if (ec == lib::asio::error::operation_aborted ||
-            lib::asio::is_neg(con_timer->expires_from_now()))
+            lib::asio::timer_expired(*con_timer))
         {
             m_alog->write(log::alevel::devel,"async_connect cancelled");
             return;
