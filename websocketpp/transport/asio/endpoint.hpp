@@ -610,8 +610,17 @@ public:
             return;
         }
 
-        m_acceptor->close();
-        m_state = READY;
+        // Close on the io thread: asio acceptor close() is not thread-safe
+        // against a concurrent async_accept() on that thread (#1028).
+        // m_state is written on the io thread too, since is_listening() and
+        // async_accept() read it there.
+        lib::asio::ip::tcp::acceptor * a = m_acceptor.get();
+        endpoint * self = this;
+        m_io_service->post([a, self]() {
+            lib::error_code ignored;
+            if (a->is_open()) { a->close(ignored); }
+            self->m_state = READY;
+        });
         ec = lib::error_code();
     }
 
