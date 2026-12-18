@@ -63,17 +63,24 @@ inline bool is_little_endian() {
  * @param src The integer in host byte order
  * @return src converted to network byte order
  */
+inline int _wspp_endian_type() {
+    union {
+        uint64_t ull;
+        unsigned char c[8];
+    } x;
+    x.ull = 0x01;
+    return (x.c[7] == 0x01ULL) ? TYP_BIGE : TYP_SMLE;
+}
+
 inline uint64_t _htonll(uint64_t src) {
-    static int typ = TYP_INIT;
+    // Initialised once through a function-local static (thread-safe since C++11).
+    // The old lazily-written static int raced between threads (#1027).
+    static const int typ = _wspp_endian_type();
     unsigned char c;
     union {
         uint64_t ull;
         unsigned char c[8];
     } x;
-    if (typ == TYP_INIT) {
-        x.ull = 0x01;
-        typ = (x.c[7] == 0x01ULL) ? TYP_BIGE : TYP_SMLE;
-    }
     if (typ == TYP_BIGE)
         return src;
     x.ull = src;
